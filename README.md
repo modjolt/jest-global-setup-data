@@ -11,6 +11,19 @@ Return data from `globalSetup` in [Jest](https://github.com/jestjs/jest) **30.5.
 
 [175 people asked for this](https://github.com/jestjs/jest/issues/7184), and the request has been open since October 2018 (counted on 2026-12-18).
 
+**Get it.** In a project with `jest@30.5.2`, add this to `package.json` and run `npm install` again (with Yarn, the same under `resolutions`; with pnpm, under `pnpm.overrides`):
+
+```json
+"overrides": {
+  "@jest/core": "https://github.com/modjolt/jest-global-setup-data/releases/download/v1/jest-core-30.5.2.tgz",
+  "jest-runtime": "https://github.com/modjolt/jest-global-setup-data/releases/download/v1/jest-runtime-30.5.2.tgz",
+  "@jest/environment": "https://github.com/modjolt/jest-global-setup-data/releases/download/v1/jest-environment-30.5.2.tgz",
+  "@jest/types": "https://github.com/modjolt/jest-global-setup-data/releases/download/v1/jest-types-30.5.2.tgz"
+}
+```
+
+Then return data from your `globalSetup` and read it with `jest.getGlobalSetupData()`. [The release](https://github.com/modjolt/jest-global-setup-data/releases/latest) has the checksums and build attestations.
+
 **Asked for in** [jest #7184](https://github.com/jestjs/jest/issues/7184).
 
 ## Install
