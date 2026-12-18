@@ -3,7 +3,7 @@
 <!-- modjolt:generated start -->
 <img src="images/modjolt-mark.png" alt="ModJolt" width="160">
 
-**Official ModJolt mod.** Not endorsed by Meta, the OpenJS Foundation or the Jest project.
+**Official [ModJolt](https://github.com/modjolt/modjolt) mod.** ModJolt: you describe the feature you want in an app, Claude Code builds it, and ModJolt keeps it working when the app updates. Not endorsed by Meta, the OpenJS Foundation or the Jest project.
 
 ![A globalSetup returns {dbUrl, seedUsers}; a test file running in a worker reads it with jest.getGlobalSetupData(); npx jest --maxWorkers=2 passes 3 of 3](images/global-setup-data.png)
 
