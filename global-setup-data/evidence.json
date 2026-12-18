@@ -1,0 +1,16 @@
+{
+  "note": "Selected by the author for this page. A selection is not an approval: publishing needs the person's own approval of the exact plan, in their own terminal.",
+  "approved": [
+    {
+      "file": "evidence/global-setup-data.png",
+      "alt": "A globalSetup returns {dbUrl, seedUsers}; a test file running in a worker reads it with jest.getGlobalSetupData(); npx jest --maxWorkers=2 passes 3 of 3",
+      "approved": true,
+      "size": 142957,
+      "sha256": "14240a134ff0e1c7637061e1777f5e847232b9e12b60d484a2b0a5c34112264e",
+      "record": {
+        "content": "6e12e8cb3f329e36f4378132a967f854c9ab57e0579b2744c260056ce7cd861a",
+        "date": "2026-12-18"
+      }
+    }
+  ]
+}

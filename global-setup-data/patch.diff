@@ -1,0 +1,285 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index bc3524cb1e4737738b0de5a7f40d0586fda53a40..633eb6a93f676c228740416ebc929f4fbb999837 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -2,6 +2,8 @@
+ 
+ ### Features
+ 
++- `[jest-core, jest-runtime, @jest/environment, @jest/types]` `globalSetup` can return JSON data; tests read it with `jest.getGlobalSetupData()` and `globalTeardown` gets it as `globalConfig.globalSetupData` ([#7184](https://github.com/jestjs/jest/issues/7184))
++
+ ### Fixes
+ 
+ ### Chore & Maintenance
+diff --git a/docs/Configuration.md b/docs/Configuration.md
+index 158876c8ace290576d818f39e37ba7fc8f253a36..6e9262ef5f33cf5d784cc1906b3d368a07fe9a9e 100644
+--- a/docs/Configuration.md
++++ b/docs/Configuration.md
+@@ -862,7 +862,7 @@ This option allows the use of a custom global setup module, which must export a
+ 
+ A global setup module configured in a project (using multi-project runner) will be triggered only when you run at least one test from this project.
+ 
+-Any global variables that are defined through `globalSetup` can only be read in `globalTeardown`. You cannot retrieve globals defined here in your test suites.
++Any global variables that are defined through `globalSetup` can only be read in `globalTeardown`. You cannot retrieve globals defined here in your test suites. To pass data to your tests, return it instead, see below.
+ 
+ While code transformation is applied to the linked setup-file, Jest will **not** transform any code in `node_modules`. This is due to the need to load the actual transformers (e.g. `babel` or `typescript`) to perform transformation.
+ 
+@@ -887,6 +887,25 @@ module.exports = async function (globalConfig, projectConfig) {
+ };
+ ```
+ 
++#### Sharing data with tests
++
++Whatever the function returns is shared with every test file, whether they run in band or in workers: read it with [`jest.getGlobalSetupData()`](JestObjectAPI.md#jestgetglobalsetupdata). `globalTeardown` gets it too, as `globalConfig.globalSetupData`.
++
++```js title="setup.js"
++module.exports = async function () {
++  const mongod = await MongoMemoryServer.create();
++  globalThis.__MONGOD__ = mongod;
++
++  return {mongoUri: mongod.getUri()};
++};
++```
++
++```js title="db.test.js"
++const {mongoUri} = jest.getGlobalSetupData();
++```
++
++The value is sent to the test workers, so it must be JSON: objects, arrays, strings, finite numbers, booleans and `null`. Instances such as a server or a database client cannot be shared; keep those in `globalThis` for `globalTeardown` and share what the tests need to reach them, like a URL. If the function returns something else, the run continues as before and `jest.getGlobalSetupData()` throws an error that names the value. When several `globalSetup` files return data (for example one per project), each must return an object, and the objects are merged.
++
+ ### `globalTeardown` \[string]
+ 
+ Default: `undefined`
+diff --git a/docs/JestObjectAPI.md b/docs/JestObjectAPI.md
+index f44840e1e8aafd9357de095edb93f8db637f96bb..e497b9ab7db1eba0b502f8f3457fee4f14e77603 100644
+--- a/docs/JestObjectAPI.md
++++ b/docs/JestObjectAPI.md
+@@ -1178,6 +1178,20 @@ Use the [`--showSeed`](CLI.md#--showseed) flag to print the seed in the test rep
+ 
+ :::
+ 
++### `jest.getGlobalSetupData()`
++
++Returns a copy of the value that [`globalSetup`](Configuration.md#globalsetup-string) returned, or `undefined` if it returned nothing. It works the same in band and in workers.
++
++```js
++// setup.js
++module.exports = async () => ({url: await startServer()});
++
++// api.test.js
++const {url} = jest.getGlobalSetupData();
++```
++
++The value must be JSON. If `globalSetup` returned something that cannot be sent to the test workers, such as a server instance, this throws an error that says so. When several `globalSetup` files return objects, they are merged.
++
+ ### `jest.isEnvironmentTornDown()`
+ 
+ Returns `true` if test environment has been torn down.
+diff --git a/packages/jest-core/src/runGlobalHook.ts b/packages/jest-core/src/runGlobalHook.ts
+index 03736e5d99220a45e75010d04c2fd4cd096a0c5e..a07efeb77dbb88bd910e0018b1e7b39592fe5260 100644
+--- a/packages/jest-core/src/runGlobalHook.ts
++++ b/packages/jest-core/src/runGlobalHook.ts
+@@ -11,6 +11,54 @@ import type {Config} from '@jest/types';
+ import {isError} from 'jest-util';
+ import prettyFormat from 'pretty-format';
+ 
++export type GlobalSetupData = {
++  globalSetupData?: unknown;
++  globalSetupDataError?: string;
++};
++
++// What a globalSetup returns is sent to the test workers, so only plain JSON
++// values can be shared. Returns a description of the first value that is not.
++function findUnshareable(value: unknown, at: string): string | undefined {
++  if (
++    value === null ||
++    typeof value === 'string' ||
++    typeof value === 'boolean'
++  ) {
++    return undefined;
++  }
++  if (typeof value === 'number') {
++    return Number.isFinite(value) ? undefined : `${at} is ${value}`;
++  }
++  if (Array.isArray(value)) {
++    for (const [index, item] of value.entries()) {
++      const found = findUnshareable(item, `${at}[${index}]`);
++      if (found) return found;
++    }
++    return undefined;
++  }
++  if (typeof value === 'object') {
++    const proto = Object.getPrototypeOf(value);
++    if (proto !== Object.prototype && proto !== null) {
++      return `${at} is ${proto?.constructor?.name ? `a ${proto.constructor.name}` : 'not a plain object'}`;
++    }
++    for (const [key, item] of Object.entries(value)) {
++      const found = findUnshareable(item, `${at}.${key}`);
++      if (found) return found;
++    }
++    return undefined;
++  }
++  return `${at} is ${typeof value === 'function' ? 'a function' : `a ${typeof value}`}`;
++}
++
++function isPlainObject(value: unknown): value is Record<string, unknown> {
++  return (
++    typeof value === 'object' &&
++    value !== null &&
++    !Array.isArray(value) &&
++    [Object.prototype, null].includes(Object.getPrototypeOf(value))
++  );
++}
++
+ export default async function runGlobalHook({
+   allTests,
+   globalConfig,
+@@ -19,7 +67,9 @@ export default async function runGlobalHook({
+   allTests: Array<Test>;
+   globalConfig: Config.GlobalConfig;
+   moduleName: 'globalSetup' | 'globalTeardown';
+-}): Promise<void> {
++}): Promise<GlobalSetupData> {
++  const returned: Array<{modulePath: string; value: unknown}> = [];
++
+   const globalModulePaths = new Set(
+     allTests.map(test => test.context.config[moduleName]),
+   );
+@@ -55,7 +105,13 @@ export default async function runGlobalHook({
+               );
+             }
+ 
+-            await globalModule(globalConfig, projectConfig);
++            const value: unknown = await globalModule(
++              globalConfig,
++              projectConfig,
++            );
++            if (moduleName === 'globalSetup' && value !== undefined) {
++              returned.push({modulePath, value});
++            }
+           },
+         );
+       } catch (error) {
+@@ -82,4 +138,35 @@ export default async function runGlobalHook({
+       }
+     }
+   }
++
++  return collectGlobalSetupData(returned);
++}
++
++function collectGlobalSetupData(
++  returned: Array<{modulePath: string; value: unknown}>,
++): GlobalSetupData {
++  if (returned.length === 0) {
++    return {};
++  }
++  for (const {modulePath, value} of returned) {
++    const found = findUnshareable(value, 'the returned value');
++    if (found) {
++      return {
++        globalSetupDataError: `The value returned by globalSetup ${modulePath} cannot be shared with tests: ${found}. Only JSON values (objects, arrays, strings, numbers, booleans and null) can be sent to the test workers.`,
++      };
++    }
++  }
++  if (returned.length === 1) {
++    return {globalSetupData: returned[0].value};
++  }
++  const merged: Record<string, unknown> = {};
++  for (const {modulePath, value} of returned) {
++    if (!isPlainObject(value)) {
++      return {
++        globalSetupDataError: `Several globalSetup files returned a value, and ${modulePath} did not return an object. When more than one globalSetup returns data, each must return an object; the objects are merged.`,
++      };
++    }
++    Object.assign(merged, value);
++  }
++  return {globalSetupData: merged};
+ }
+diff --git a/packages/jest-core/src/runJest.ts b/packages/jest-core/src/runJest.ts
+index cfe45fc42f2e42b3e758659996aa83e19d49432f..4dd4e67b569d36ab5b6713e7c395679345f63463 100644
+--- a/packages/jest-core/src/runJest.ts
++++ b/packages/jest-core/src/runJest.ts
+@@ -396,7 +396,18 @@ export default async function runJest({
+ 
+   if (hasTests) {
+     performance.mark('jest/globalSetup:start');
+-    await runGlobalHook({allTests, globalConfig, moduleName: 'globalSetup'});
++    const setupData = await runGlobalHook({
++      allTests,
++      globalConfig,
++      moduleName: 'globalSetup',
++    });
++    if (
++      setupData.globalSetupData !== undefined ||
++      setupData.globalSetupDataError !== undefined
++    ) {
++      const newConfig: Config.GlobalConfig = {...globalConfig, ...setupData};
++      globalConfig = Object.freeze(newConfig);
++    }
+     performance.mark('jest/globalSetup:end');
+   }
+ 
+diff --git a/packages/jest-environment/src/index.ts b/packages/jest-environment/src/index.ts
+index ae441ca47ee3ef62cfd75bdc4505a3ace7a5ca5c..ef3535519b54b3e82ee66ab41efb45430e238345 100644
+--- a/packages/jest-environment/src/index.ts
++++ b/packages/jest-environment/src/index.ts
+@@ -181,6 +181,23 @@ export interface Jest {
+    * or can be manually set via the `--seed` CLI argument.
+    */
+   getSeed(): number;
++  /**
++   * Returns a copy of the value `globalSetup` returned, or `undefined` if it
++   * returned nothing. The value must be JSON (objects, arrays, strings,
++   * numbers, booleans, `null`); when several `globalSetup` files return
++   * objects, they are merged. Throws if `globalSetup` returned something that
++   * cannot be sent to the test workers, such as a server instance.
++   *
++   * @example
++   * ```js
++   * // globalSetup.js
++   * module.exports = async () => ({url: await startServer()});
++   *
++   * // a test
++   * const {url} = jest.getGlobalSetupData();
++   * ```
++   */
++  getGlobalSetupData<T = unknown>(): T;
+   /**
+    * Returns the number of fake timers still left to run.
+    */
+diff --git a/packages/jest-runtime/src/internals/JestGlobals.ts b/packages/jest-runtime/src/internals/JestGlobals.ts
+index 60a5c78e8c43d76920165075b7d71dddfea32296..39417f0cf89f1805268e3f9c1c7dfe59e079a503 100644
+--- a/packages/jest-runtime/src/internals/JestGlobals.ts
++++ b/packages/jest-runtime/src/internals/JestGlobals.ts
+@@ -352,6 +352,15 @@ export class JestGlobals {
+       dontMock: unmock,
+       enableAutomock,
+       fn,
++      getGlobalSetupData: <T = unknown>(): T => {
++        if (this.globalConfig.globalSetupDataError !== undefined) {
++          throw new Error(this.globalConfig.globalSetupDataError);
++        }
++        const data = this.globalConfig.globalSetupData;
++        return (
++          data === undefined ? undefined : JSON.parse(JSON.stringify(data))
++        ) as T;
++      },
+       getRealSystemTime: () => {
+         const fakeTimers = _getFakeTimers();
+ 
+diff --git a/packages/jest-types/src/Config.ts b/packages/jest-types/src/Config.ts
+index 4205cc73e1f4ce1b484263f9833ab039228bc6d3..03164224dbf87358676d2ce078c8ca62ba3bf11a 100644
+--- a/packages/jest-types/src/Config.ts
++++ b/packages/jest-types/src/Config.ts
+@@ -261,6 +261,10 @@ type ShardConfig = {
+ };
+ 
+ export type GlobalConfig = {
++  /** What `globalSetup` returned (JSON only), for `jest.getGlobalSetupData()`. Set by Jest, not a config option. */
++  globalSetupData?: unknown;
++  /** Why the value `globalSetup` returned cannot be shared. Set by Jest, not a config option. */
++  globalSetupDataError?: string;
+   bail: number;
+   changedSince?: string;
+   changedFilesWithAncestor: boolean;

@@ -1,0 +1,126 @@
+{
+  "apexMod": 2,
+  "minEngine": "0.1.0",
+  "madeWith": "0.4.0-rc.6",
+  "id": "global-setup-data",
+  "title": "Let globalSetup return JSON data that every test can read with…",
+  "app": "jestjs/jest",
+  "upstream": "https://github.com/jestjs/jest",
+  "base": {
+    "ref": "v30.5.2",
+    "sha": "202dd8a14777c270607c2416bd5034c3c0abc984"
+  },
+  "requires": [],
+  "checks": [
+    {
+      "name": "shared",
+      "run": "node \"$MODJOLT_CHECKS/global-setup-data.mjs\" shared",
+      "timeout": 400
+    },
+    {
+      "name": "projects",
+      "run": "node \"$MODJOLT_CHECKS/global-setup-data.mjs\" projects",
+      "timeout": 300
+    },
+    {
+      "name": "unshared",
+      "run": "node \"$MODJOLT_CHECKS/global-setup-data.mjs\" unshared",
+      "timeout": 300
+    },
+    {
+      "name": "stock-unchanged",
+      "run": "node \"$MODJOLT_CHECKS/global-setup-data.mjs\" stock",
+      "timeout": 300
+    }
+  ],
+  "files": [
+    "CHANGELOG.md",
+    "docs/Configuration.md",
+    "docs/JestObjectAPI.md",
+    "packages/jest-core/src/runGlobalHook.ts",
+    "packages/jest-core/src/runJest.ts",
+    "packages/jest-environment/src/index.ts",
+    "packages/jest-runtime/src/internals/JestGlobals.ts",
+    "packages/jest-types/src/Config.ts"
+  ],
+  "guards": [
+    "stock-unchanged"
+  ],
+  "evidence": {
+    "state": "verified",
+    "proven": [
+      "shared",
+      "projects",
+      "unshared"
+    ],
+    "guards": [
+      "stock-unchanged"
+    ],
+    "on": {
+      "version": "v30.5.2",
+      "commit": "202dd8a14777c270607c2416bd5034c3c0abc984",
+      "os": "darwin-arm64",
+      "osVersion": "27.3",
+      "node": "24.22.3",
+      "date": "2026-12-18"
+    },
+    "record": {
+      "status": "verified",
+      "state": "verified",
+      "ref": "v30.5.2",
+      "commit": "202dd8a14777c270607c2416bd5034c3c0abc984",
+      "content": "6e12e8cb3f329e36f4378132a967f854c9ab57e0579b2744c260056ce7cd861a",
+      "refKind": "tag",
+      "env": {
+        "os": "darwin",
+        "arch": "arm64",
+        "where": "host",
+        "osVersion": "27.3"
+      },
+      "checks": [
+        {
+          "name": "shared",
+          "role": "proof",
+          "result": "pass"
+        },
+        {
+          "name": "projects",
+          "role": "proof",
+          "result": "pass"
+        },
+        {
+          "name": "unshared",
+          "role": "proof",
+          "result": "pass"
+        },
+        {
+          "name": "stock-unchanged",
+          "role": "guard",
+          "result": "pass"
+        }
+      ],
+      "date": "2026-12-18",
+      "exact": true
+    }
+  },
+  "setup": {
+    "install": "corepack yarn install --immutable",
+    "test": "npm test",
+    "hints": [
+      "package.json has a build script (yarn build:js && yarn build:ts && yarn bundle:ts). If the app must be built before it runs: modjolt config build \"npm run build\"",
+      "the test script chains several suites with &&; a failure in the first hides the rest. Consider: modjolt config test \"<suite one>; <suite two>\""
+    ],
+    "build": "corepack yarn build:js"
+  },
+  "hash": "6e12e8cb3f329e36f4378132a967f854c9ab57e0579b2744c260056ce7cd861a",
+  "listing": {
+    "description": "Let globalSetup return JSON data that every test can read with…, for jestjs/jest v30.5.2. Community mod. Not reviewed by ModJolt. Runs on macOS. Linux not recorded.",
+    "topics": [
+      "vibe-modding",
+      "modjolt-mod",
+      "jest-mod",
+      "jest",
+      "typescript"
+    ]
+  }
+}
